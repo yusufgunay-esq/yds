@@ -40,7 +40,7 @@
    veya yeniden yayınlama yasaktır. Lisans: depo kökündeki LICENSE dosyası. */
 
 import { questionById, pastExamList, pastExamQuestions, aiQuestions, tierOf, topicById, questionsOfTopic, questionsOf, SUBJECT_BY_ID, subjectName, shuffle, TIER_REAL, TIER_DENEME, TIER_AI, TIER_ADV, aiModelRank } from './data.js';
-import { state, todayKey, lastExam, EXAM_DATE } from './store.js';
+import { state, todayKey, lastExam, EXAM_DATE, examTimeLabel } from './store.js';
 import { dueQuestions, leechQuestions, karmaWeights, isDeadlinesQuestion, BOXES } from './engine.js';
 import { denemeLabel, arsivLabel } from './labels.js';
 import { HAP } from './hap-data.js';
@@ -569,7 +569,7 @@ export function rota(opts = {}) {
   adimlar.push(akis);
   if (sonGun) {
     adimlar.push({ id: 'yarin', tur: 'bilgi', bilgi: true, baslik: 'Yarın sınav',
-      neden: "Sınav 10.15'te başlıyor; erken git. Kimliğin ve sınava giriş belgen hazır olsun.", plan: 0, yapilan: 0 });
+      neden: `Sınav ${examTimeLabel()}'te başlıyor; erken git. Kimliğin ve sınava giriş belgen hazır olsun.`, plan: 0, yapilan: 0 });
   }
 
   // ---- durumlar ----

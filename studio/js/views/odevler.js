@@ -28,6 +28,7 @@ import { SUBJECTS, SUBJECT_BY_ID, subjectName, topicById, topicsOf, questionsOfT
 import { getDailyPlan, setDailyPlan } from '../store.js';
 import { GENERATORS } from './pratik.js';
 import * as todayView from './today.js';
+import { fetchCoachTasksFromDrive } from '../vault-client.js';
 
 let tasksCache = null;
 let tasksLoading = false;
@@ -38,27 +39,42 @@ let planSource = '';
    ŞEMA ÇÖZÜMLEME
    -------------------------------------------------------------------------- */
 
-/** Koç belgelerinde geçen ama data.js'te karşılığı başka olan id'ler. */
+/** Koç belgelerinde geçen ama data.js'te karşılığı başka olan YDS id'leri. */
 const SUBJECT_ALIAS = {
-  icra_hukuku: 'icra_iflas',
-  icra_iflas_hukuku: 'icra_iflas',
-  medeni_usul: 'hmk',
-  medeni_usul_hukuku: 'hmk',
-  ceza_muhakemesi: 'cmk',
-  idari_yargi: 'iyuk',
-  is_sosyal_guvenlik: 'is_hukuku',
-  milletlerarasi_ozel: 'mohuk'
+  reading: 'okuma_parcalari',
+  okuma: 'okuma_parcalari',
+  grammar: 'dilbilgisi',
+  gramer: 'dilbilgisi',
+  tense: 'dilbilgisi',
+  baglac: 'dilbilgisi',
+  sentence_completion: 'cumle_tamamlama',
+  cumle: 'cumle_tamamlama',
+  cloze: 'cloze_test',
+  vocab: 'kelime',
+  vocabulary: 'kelime',
+  phrasal: 'kelime',
+  translation: 'ceviri',
+  dialogue: 'diyalog',
+  irrelevant: 'akisi_bozan',
+  anlam_butunlugu: 'akisi_bozan',
+  paragraph: 'paragraf_tamamlama',
+  paragraf: 'paragraf_tamamlama',
+  restatement: 'es_anlam',
+  yakin_anlam: 'es_anlam'
 };
 
-/** Başlıktan ders tahmini için ek anahtarlar (yalnızca yedek yol). */
+/** Başlıktan soru tipi tahmini için ek anahtarlar (yalnızca yedek yol). */
 const SUBJECT_NEEDLES = {
-  hmk: ['hmk', 'medeni usul'],
-  cmk: ['cmk', 'ceza muhakemesi'],
-  icra_iflas: ['icra', 'iflas', 'iik'],
-  iyuk: ['iyuk', 'idari yargılama'],
-  mohuk: ['mohuk', 'milletlerarası özel'],
-  is_hukuku: ['iş hukuku', 'sosyal güvenlik'],
-  vergi_usul: ['vergi usul', 'vuk']
+  okuma_parcalari: ['okuma', 'reading', 'parça', 'passage'],
+  dilbilgisi: ['dilbilgisi', 'gramer', 'grammar', 'tense', 'bağlaç', 'edat', 'preposition'],
+  cumle_tamamlama: ['cümle tamamlama', 'sentence completion'],
+  cloze_test: ['cloze', 'boşluk doldurma'],
+  kelime: ['kelime', 'vocab', 'phrasal'],
+  ceviri: ['çeviri', 'translation'],
+  diyalog: ['diyalog', 'dialogue'],
+  akisi_bozan: ['akışı bozan', 'anlam bütünlüğü', 'irrelevant'],
+  paragraf_tamamlama: ['paragraf tamamlama', 'paragraph'],
+  es_anlam: ['eş anlam', 'yakın anlam', 'restatement']
 };
 
 const TYPE_META = {
@@ -195,14 +211,30 @@ export async function fetchTasks(force) {
 
   const endpoints = [
     '/api/claude-tasks',
-    'HMGS_Takip_App/claude_tasks.json',
-    './HMGS_Takip_App/claude_tasks.json',
+    'YDS_Takip_App/claude_tasks.json',
+    './YDS_Takip_App/claude_tasks.json',
     'http://localhost:8766/api/claude-tasks',
     'http://127.0.0.1:8766/api/claude-tasks'
   ];
 
   let loaded = false;
   let lastErr = null;
+
+  try {
+    const driveData = await fetchCoachTasksFromDrive();
+    if (driveData && Array.isArray(driveData.tasks)) {
+      tasksCache = driveData.tasks;
+      loaded = true;
+      planSource = 'drive:yds_coach_tasks.json';
+      publishPlan(tasksCache, planSource);
+      tasksLoading = false;
+      render();
+      try { todayView.render(); } catch (_) {}
+      return;
+    }
+  } catch (e) {
+    lastErr = e.message || String(e);
+  }
 
   for (const url of endpoints) {
     try {

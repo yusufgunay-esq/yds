@@ -12,7 +12,7 @@
 
 import { esc, rich, richBlock, stripEmoji, splitStem, fmtClock, emptyState, $, toast } from '../ui.js';
 import { buildAlgorithmicExamSet, getAlgorithmicExamPreview, subjectName, SUBJECTS, topicById, questionById, questionsBySubject, pastExamList, pastExamQuestions, denemeSetList, denemeSetQuestions, passageProgress } from '../data.js';
-import { recordAnswer, markExamAnswerAttention, save, saveExam, state, lastExam, EXAM_TOTAL, PASS_CORRECT } from '../store.js';
+import { recordAnswer, markExamAnswerAttention, save, saveExam, state, lastExam, EXAM_TOTAL, PASS_CORRECT, ydsScore, ydsLevel, targetScore } from '../store.js';
 import { scheduleAfterAnswer, scoreOf } from '../engine.js';
 import { premiseHTML, optionRowHTML, toggleOption, togglePremise, extractNumerals, isAutoStruck } from '../elim.js';
 import { bookLocationFor, NO_BOOK_SUBJECTS } from '../book-map.js';
@@ -189,7 +189,7 @@ function pastExamsBlock(exams, currentId) {
             <div style="min-width:200px">
               <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem">
                 <h4 style="font-size:0.95rem;font-weight:600;margin:0;color:var(--ink)">${esc(e.label || 'Deneme Sınavı')}</h4>
-                <span class="chip ${e.pass ? 'accent' : ''}" style="font-size:0.72rem;font-weight:700">${e.net} net</span>
+                <span class="chip ${e.pass ? 'accent' : ''}" style="font-size:0.72rem;font-weight:700">${e.net} net · ${ydsScore(e.correct ?? e.net)} puan (${ydsLevel(ydsScore(e.correct ?? e.net))})</span>
                 ${isLatest ? `<span class="chip" style="font-size:0.68rem;opacity:0.8">Son Sınav</span>` : ''}
               </div>
               <div style="font-size:0.82rem;color:var(--ink-2)">
@@ -818,7 +818,7 @@ export function computeElimScenario(q, chosen, elimOptions) {
       type: 'correct_eliminated',
       badge: 'Doğru Şıkkı Eledin',
       cls: 'no',
-      text: `Doğru cevap olan ${correct} şıkkını eledin. Çeldirici kurala aldanarak doğru hukuki kuralı yanlış saydın.`
+      text: `Doğru cevap olan ${correct} şıkkını eledin. Çeldiriciye aldanarak doğru dilbilgisi veya anlam ipucunu yanlış saydın.`
     };
   }
 
@@ -1104,9 +1104,19 @@ function counts(r) {
 
 /** Üst şerit: net, baraj çubuğu ve beş sayı, tek satırda. */
 function scoreHTML(r) {
-  const pct = Math.min(100, Math.round((r.correct / PASS_CORRECT) * 100));
+  const pts = ydsScore(r.correct);
+  const lvl = ydsLevel(pts);
+  const goalPts = targetScore();
+  const goalNet = Math.round(goalPts / 1.25);
+  const pct = Math.min(100, Math.round((r.correct / goalNet) * 100));
   const c = counts(r);
-  const gap = PASS_CORRECT - r.correct;
+  const gapPass = PASS_CORRECT - r.correct;
+  const gapGoal = goalNet - r.correct;
+  const verdict = !r.pass
+    ? `70 puan (C düzeyi) için ${gapPass} net, ${goalPts} puan (${ydsLevel(goalPts)}) hedefi için ${gapGoal} net var.`
+    : (gapGoal > 0
+        ? `Baraj üstündesin; ${goalPts} puan (${ydsLevel(goalPts)} düzeyi · ${goalNet} net) hedefine ${gapGoal} net kaldı.`
+        : `${goalPts} puan (${ydsLevel(goalPts)} düzeyi) hedefini geçtin.`);
   const stat = (k, v, cls, filterKey) => filterKey
     ? `<button class="rv-stat clickable" data-act="exam-filter" data-f="${filterKey}" title="${esc(k)} filtrele"><span class="rv-stat-v ${v ? cls : 'zero'}">${v}</span><span class="rv-stat-k">${esc(k)}</span></button>`
     : `<div class="rv-stat"><span class="rv-stat-v ${v ? cls : 'zero'}">${v}</span><span class="rv-stat-k">${esc(k)}</span></div>`;
@@ -1115,9 +1125,9 @@ function scoreHTML(r) {
       <div class="rv-score-main">
         <div class="rv-net ${r.pass ? 'pass' : 'fail'}">${r.net}<span>net</span></div>
         <div class="rv-score-sub">
-          <div>${r.points} puan · baraj ${PASS_CORRECT} net</div>
+          <div>${pts} puan · Düzey ${lvl} · baraj ${PASS_CORRECT} net</div>
           <div class="rv-bar ${r.pass ? 'ok' : 'no'}"><i style="width:${pct}%"></i></div>
-          <div class="rv-score-verdict">${r.pass ? 'Baraj üstündesin; güvenli hedef 95 net.' : `Baraja ${gap} net var.`}</div>
+          <div class="rv-score-verdict">${verdict}</div>
         </div>
       </div>
       <div class="rv-stats">

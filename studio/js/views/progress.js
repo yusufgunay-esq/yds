@@ -9,7 +9,7 @@
 
 import { esc, $, fmtClock, toast } from '../ui.js';
 import { SUBJECTS, subjectName, integrity, topicById } from '../data.js';
-import { state, exportJSON, hardReset, PASS_CORRECT, TARGET_SEC, save } from '../store.js';
+import { state, exportJSON, hardReset, PASS_CORRECT, TARGET_SEC, save, ydsScore, ydsLevel } from '../store.js';
 import { allSubjectMastery, MASTERY_LABEL, srsSummary, BOXES, examGap, worstExamSubjects, answerQualitySignals } from '../engine.js';
 import { adhdSettingsPanelHTML } from '../adhd.js';
 
@@ -294,7 +294,7 @@ function examHistory(exams) {
         </div>`;
       }).join('')}
     </div>
-    <p class="hint" style="margin-bottom:1rem">Kesikli çizgi: ${PASS_CORRECT} net barajı. En iyi: ${best} net. Sütunlara veya butonlara tıklayarak deneme çözümlerine gidebilirsiniz.</p>
+    <p class="hint" style="margin-bottom:1rem">Kesikli çizgi: ${PASS_CORRECT} net (70 puan · C). En iyi: ${best} net (${ydsScore(best)} puan · Düzey ${ydsLevel(ydsScore(best))}). Sütunlara veya butonlara tıklayarak deneme çözümlerine gidebilirsiniz.</p>
     <table class="tbl">
       <thead><tr><th>Tarih</th><th>Sınav</th><th class="num">Net</th><th class="num">Puan</th><th class="num">Boş</th><th class="num">Süre</th><th style="text-align:right">İşlem</th></tr></thead>
       <tbody>
@@ -304,7 +304,7 @@ function examHistory(exams) {
           <td>${esc(new Date(e.at).toLocaleDateString('tr-TR'))}</td>
           <td><span style="font-weight:600;color:var(--ink)">${esc(e.label || 'Deneme Sınavı')}</span></td>
           <td class="num" style="font-weight:700;color:${e.pass ? 'var(--ok)' : 'var(--no)'}">${e.net}</td>
-          <td class="num">${e.points}</td>
+          <td class="num">${e.points != null ? e.points : ydsScore(e.correct ?? e.net)} <span class="chip" style="font-size:0.7rem;padding:1px 6px">${ydsLevel(e.points != null ? e.points : ydsScore(e.correct ?? e.net))}</span></td>
           <td class="num" style="${e.blank ? 'color:var(--warn)' : ''}">${e.blank}</td>
           <td class="num">${fmtClock(e.durationMs)}</td>
           <td style="text-align:right;white-space:nowrap">

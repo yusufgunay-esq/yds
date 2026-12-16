@@ -344,8 +344,9 @@ export async function fetchVaultFromDrive(token) {
   await saveVaultToIndexedDB(vaultData);
   localStorage.setItem('yds_vault_last_synced', new Date().toISOString());
 
-  // Kullanıcı ilerlemesini de hemen eşitle
+  // Kullanıcı ilerlemesini ve koç görevlerini de hemen eşitle
   syncStudioProgress(false).catch(e => console.warn('[progress sync] ilk açılış uyarısı:', e));
+  fetchCoachTasksFromDrive().catch(e => console.warn('[coach tasks] ilk açılış uyarısı:', e));
 
   return vaultData;
 }
@@ -353,6 +354,42 @@ export async function fetchVaultFromDrive(token) {
 // ---------------------------------------------------------------- Çift Yönlü İlerleme Eşitleme (Progress Cloud Sync)
 
 const PROGRESS_FILE_NAME = 'yds_studio_progress.json';
+
+// ---------------------------------------------------------------- Günlük Koç Görevleri (Gemini Otomasyon Köprüsü)
+
+const COACH_TASKS_FILE_NAME = 'yds_coach_tasks.json';
+const COACH_NOTE_CACHE_KEY = 'yds_coach_note_cache';
+
+export function getCachedCoachNote() {
+  try {
+    const raw = localStorage.getItem(COACH_NOTE_CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function fetchCoachTasksFromDrive() {
+  try {
+    const token = getActiveToken();
+    if (!token) return null;
+    const found = await findSharedFile(COACH_TASKS_FILE_NAME, token);
+    if (!found) return null;
+    const dlRes = await driveFetch(`${DRIVE_API}/${found.id}?alt=media`, token);
+    if (!dlRes.ok) return null;
+    const data = await dlRes.json();
+    if (data && typeof data === 'object') {
+      try {
+        localStorage.setItem(COACH_NOTE_CACHE_KEY, JSON.stringify(data));
+      } catch (_) {}
+      return data;
+    }
+    return null;
+  } catch (err) {
+    console.warn('[coach tasks] Drive okuma hatası:', err);
+    return null;
+  }
+}
 
 export async function fetchProgressFromDrive(token) {
   try {
@@ -574,8 +611,22 @@ export function mergeStudioStates(local, remote) {
   (remote.drills || []).forEach(d => drillsMap.set(d.ts || d.startedAt, d));
   const mergedDrills = Array.from(drillsMap.values());
 
+  // 7. Hap kartları (aralıklı yeniden öğrenme): kart başına son tarih kazanır,
+  // aynı gün iki cihazda farklı sonuç varsa büyük n (telefon ↔ bilgisayar eşitlemesi).
+  const mergedHap = {}, mergedHapN = {};
+  const hapIds = new Set([...Object.keys(local.hap || {}), ...Object.keys(remote.hap || {})]);
+  for (const id of hapIds) {
+    const lt = (local.hap || {})[id], rt = (remote.hap || {})[id];
+    const ln = (local.hapN || {})[id] || 0, rn = (remote.hapN || {})[id] || 0;
+    const uzak = !lt || (rt && (String(rt) > String(lt) || (String(rt) === String(lt) && rn > ln)));
+    mergedHap[id] = uzak ? rt : lt;
+    mergedHapN[id] = uzak ? rn : ln;
+  }
+
   return {
     ...local,
+    hap: mergedHap,
+    hapN: mergedHapN,
     answers: mergedAnswers,
     srs: mergedSRS,
     exams: mergedExams,

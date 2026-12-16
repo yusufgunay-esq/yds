@@ -9,7 +9,7 @@
 
 import { esc, $, pct } from '../ui.js';
 import { subjectName, topicById, aiQuestions, pastExamQuestions } from '../data.js';
-import { daysLeft, streak, lastExam, PASS_CORRECT, state, examDateLabel, EXAM_SESSION, upcomingSessions } from '../store.js';
+import { daysLeft, streak, lastExam, PASS_CORRECT, state, examDateLabel, examTimeLabel, examGateLabel, ydsScore, ydsLevel, targetScore, EXAM_SESSION, upcomingSessions } from '../store.js';
 import { nextAction, srsSummary, allSubjectMastery,
   MASTERY_LABEL, bleedingTopics, bleedingTags, dueQuestions,
   examGap, worstExamSubjects, answerQualitySignals } from '../engine.js';
@@ -17,6 +17,9 @@ import { rota } from '../rota.js';
 import { koc } from '../koc.js';
 import { active as examActive } from './exam.js';
 import { adhdSettings } from '../adhd.js';
+import { getCachedCoachNote, fetchCoachTasksFromDrive } from '../vault-client.js';
+
+let coachRefreshAttempted = false;
 
 export function render() {
   const host = $('#view-today');
@@ -58,7 +61,7 @@ export function render() {
         <div class="metric">
           <div class="metric-k">${esc(EXAM_SESSION.ad)} · kalan</div>
           <div class="metric-v">${d}<span style="font-size:0.85rem;font-weight:600"> gün</span></div>
-          <div class="metric-n">${examDateLabel()} · 10.15 · binaya 10.00'a kadar</div>
+          <div class="metric-n">${examDateLabel()} · ${examTimeLabel()} · binaya ${examGateLabel()}'a kadar</div>
         </div>
         <div class="metric">
           <div class="metric-k">Bugün çözülen</div>
@@ -141,6 +144,15 @@ export function render() {
             </div>
           </div>`).join('')}` : ''}
 
+      <div class="section-label">Hedef YDS düzeyi</div>
+      <div class="btn-row" style="margin-bottom:0.5rem">
+        ${[70, 80, 90].map(sc => {
+          const on = targetScore() === sc;
+          const need = Math.round(sc / 1.25);
+          return `<button class="btn ${on ? '' : 'btn-2'} btn-s" data-act="set-target-score" data-score="${sc}">${sc} puan · Düzey ${ydsLevel(sc)} (${need} doğru)</button>`;
+        }).join('')}
+      </div>
+
       <div class="section-label">Serbest çalışma</div>
       <div class="btn-row">
         <button class="btn btn-2 btn-s" data-act="start-spark">5 soruluk ısınma</button>
@@ -156,12 +168,13 @@ export function render() {
   host.innerHTML = `
     <div class="wrap">
       ${rotaHTML(r, k)}
+      ${coachNoteHTML()}
 
       <div class="grid grid-3" style="margin-top:1.25rem">
         <div class="metric">
           <div class="metric-k">${esc(EXAM_SESSION.ad)} · kalan</div>
           <div class="metric-v">${d}<span style="font-size:0.85rem;font-weight:600"> gün</span></div>
-          <div class="metric-n">${examDateLabel()} · 10.15</div>
+          <div class="metric-n">${examDateLabel()} · ${examTimeLabel()}</div>
         </div>
         <div class="metric">
           <div class="metric-k">Bugün çözülen</div>
@@ -170,10 +183,10 @@ export function render() {
           <div class="metric-n">deneme cevapları hariç</div>
         </div>
         <div class="metric">
-          <div class="metric-k">Son deneme neti</div>
-          <div class="metric-v" style="${ex ? (ex.pass ? 'color:var(--ok)' : 'color:var(--no)') : 'color:var(--ink-3)'}">${ex ? ex.net : '–'}</div>
-          <div class="track ${ex && ex.pass ? 'ok' : 'no'}"><i style="width:${ex ? Math.min(100, (ex.correct / PASS_CORRECT) * 100) : 0}%"></i></div>
-          <div class="metric-n">${ex ? `baraj ${PASS_CORRECT} net · ${new Date(ex.at).toLocaleDateString('tr-TR')}` : 'henüz deneme çözülmedi'}</div>
+          <div class="metric-k">Son deneme · hedef ${targetScore()} (${ydsLevel(targetScore())})</div>
+          <div class="metric-v" style="${ex ? (ydsScore(ex.correct) >= targetScore() ? 'color:var(--ok)' : ex.pass ? 'color:var(--accent)' : 'color:var(--no)') : 'color:var(--ink-3)'}">${ex ? `${ydsScore(ex.correct)}<span style="font-size:0.8rem;font-weight:600;color:var(--ink-3)"> · ${ydsLevel(ydsScore(ex.correct))}</span>` : '–'}</div>
+          <div class="track ${ex && ydsScore(ex.correct) >= targetScore() ? 'ok' : ex && ex.pass ? 'ok' : 'no'}"><i style="width:${ex ? Math.min(100, (ydsScore(ex.correct) / targetScore()) * 100) : 0}%"></i></div>
+          <div class="metric-n">${ex ? `${ex.net} net · baraj ${PASS_CORRECT} · ${new Date(ex.at).toLocaleDateString('tr-TR')}` : 'henüz deneme çözülmedi'}</div>
         </div>
       </div>
 
@@ -376,7 +389,7 @@ function sinavKarti(r) {
       <div class="hero-title">Sınav günü</div>
       <p class="hero-why">Bugün soru çözme; bildiğin yeterli. Aşağıdakiler dışında yapılacak iş yok.</p>
       <div class="rota">
-        <div class="rota-row todo"><span class="rota-dot"></span><div class="rota-main"><div class="rota-name">Sınavdan önce erkenden binada ol</div><div class="rota-meta">Sınav 10.15'te başlıyor. Giriş saatini giriş belgendeki bilgiden bir kez daha kontrol et.</div></div><div class="rota-count"></div><div class="rota-act"></div></div>
+        <div class="rota-row todo"><span class="rota-dot"></span><div class="rota-main"><div class="rota-name">Sınavdan önce erkenden binada ol</div><div class="rota-meta">Sınav ${examTimeLabel()}'te başlıyor (binaya son giriş ${examGateLabel()}). Giriş saatini giriş belgendeki bilgiden bir kez daha kontrol et.</div></div><div class="rota-count"></div><div class="rota-act"></div></div>
         <div class="rota-row todo"><span class="rota-dot"></span><div class="rota-main"><div class="rota-name">Sabah son bakış: hap bilgiler</div><div class="rota-meta">Notlar içinde Oku sekmesindeki kartlara hızlıca bak. En fazla 20 dakika; yeni konu açma.</div></div><div class="rota-count"></div><div class="rota-act"><button class="btn btn-2 btn-s" data-view="notlar">Aç</button></div></div>
         <div class="rota-row todo"><span class="rota-dot"></span><div class="rota-main"><div class="rota-name">Kimlik ve sınava giriş belgesi</div><div class="rota-meta">Çıkmadan önce bir kez daha kontrol et.</div></div><div class="rota-count"></div><div class="rota-act"></div></div>
         <div class="rota-row todo"><span class="rota-dot"></span><div class="rota-main"><div class="rota-name">80 soru · 180 dakika</div><div class="rota-meta">Soru başına ~135 saniye. Takıldığını işaretle geç, ikinci turda dön; boş bırakma.</div></div><div class="rota-count"></div><div class="rota-act"></div></div>
@@ -406,7 +419,7 @@ function diagnosisHTML(gap, worst, sig) {
         <div class="trap" style="margin-top:0.85rem">
           <div class="lbl">Hızlı + yanlış</div>
           <p>${sig.n} cevabın ${sig.fastWrongN} tanesi hedef sürenin altında verilip yanlış çıkmış (%${Math.round(sig.fastWrongRate * 100)}).
-          Bu "bilmediğini bilmeme" sinyalidir: soru kökünü okumadan tahmin etmek. 75 saniyeye kadar bütçen var — yavaşla, önce kökü ve "hangisi değildir" tuzağını gör.</p>
+          Bu "bilmediğini bilmeme" sinyalidir: soru kökünü okumadan tahmin etmek. YDS'de soru başına 135 saniyeye kadar bütçen var (hedef 105 sn) — yavaşla, önce soru kökünü, NOT/EXCEPT ifadelerini ve zıtlık bağlaçlarını gör.</p>
         </div>` : ''}
       ${worst.length ? `
         <div style="margin-top:0.9rem;display:flex;flex-direction:column;gap:0.55rem">
@@ -458,3 +471,33 @@ function renderSubjects(rows) {
 }
 
 export function currentAction() { return nextAction(); }
+
+
+/** Gemini koç köprüsü: Drive'daki YDS/yds_coach_tasks.json dosyasından günlük notu çizer. */
+function coachNoteHTML() {
+  if (!coachRefreshAttempted) {
+    coachRefreshAttempted = true;
+    fetchCoachTasksFromDrive().then(fresh => {
+      if (fresh && (fresh.coachSummary || fresh.ruleReminder)) {
+        try { render(); } catch (_) {}
+      }
+    }).catch(() => {});
+  }
+  const note = getCachedCoachNote();
+  if (!note || (!note.coachSummary && !note.ruleReminder)) return '';
+  if (note.forDate) {
+    const diffDays = Math.abs((new Date(note.forDate).getTime() - Date.now()) / 86400000);
+    if (!Number.isFinite(diffDays) || diffDays > 3) return '';
+  }
+  const tarih = note.forDate ? ` · ${esc(note.forDate)}` : '';
+  const gorevSayi = Array.isArray(note.tasks) ? note.tasks.length : 0;
+  return `
+    <div class="metric" style="margin-top:1rem;border-left:3px solid var(--accent)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.35rem">
+        <div class="metric-k" style="margin:0;color:var(--accent)">Günlük Koç Notu${tarih}</div>
+        ${gorevSayi ? `<span class="chip accent" style="font-size:0.72rem">${gorevSayi} ödev hazır</span>` : ''}
+      </div>
+      ${note.coachSummary ? `<div style="font-size:0.9rem;line-height:1.45;color:var(--ink)">${esc(note.coachSummary)}</div>` : ''}
+      ${note.ruleReminder ? `<div style="font-size:0.82rem;line-height:1.4;color:var(--ink-2);margin-top:0.45rem;padding-top:0.45rem;border-top:1px solid var(--line)"><b>Kural notu:</b> ${esc(note.ruleReminder)}</div>` : ''}
+    </div>`;
+}

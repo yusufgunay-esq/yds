@@ -3952,3 +3952,84 @@ button.akim-round:hover {
   .exam-map-quarters { grid-template-columns: 1fr; }
   .adhd-reentry { flex-direction: column; align-items: flex-start; }
 }
+
+
+/* ==========================================================================
+   5 SEKMELİ ÜST MENÜ VE ÖĞREN ALT SEKME ŞERİDİ (HMGS Stüdyo uyumu)
+   ========================================================================== */
+.nav button[hidden] {
+  display: none !important;
+}
+
+.ogren-bar {
+  margin: 0 0 1.25rem;
+}
+.ogren-bar[hidden] {
+  display: none;
+}
+.ogren-bar:not([hidden]) {
+  animation: ogrenBarIn 0.2s ease-out both;
+}
+@keyframes ogrenBarIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.ogren-bar-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--bg-sunk);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.ogren-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0.48rem 1rem;
+  border-radius: 9px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
+}
+.ogren-tab:hover {
+  color: var(--ink);
+}
+.ogren-tab:active {
+  transform: scale(0.98);
+}
+.ogren-tab.on,
+.ogren-tab[aria-selected="true"] {
+  background: var(--bg-raise);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+[data-theme="dark"] .ogren-tab.on,
+[data-theme="dark"] .ogren-tab[aria-selected="true"] {
+  background: var(--bg-hover);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 760px) {
+  .ogren-bar { margin-bottom: 1rem; }
+  .ogren-bar-inner {
+    display: flex;
+    width: 100%;
+  }
+  .ogren-tab {
+    flex: 1 1 0;
+    text-align: center;
+    padding: 0.52rem 0.4rem;
+    font-size: 0.8rem;
+  }
+}

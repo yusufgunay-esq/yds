@@ -12,7 +12,7 @@
 
 import { $, $$, toast } from './ui.js';
 import { initData, initDataAsync, populateData, topicById, questionById } from './data.js';
-import { load, save, daysLeft, state, getSettings, updateSettings, reconcilePastData, EXAM_SESSION, upcomingSessions, setExamSession, examDateLabel } from './store.js';
+import { load, save, daysLeft, state, getSettings, updateSettings, reconcilePastData, EXAM_SESSION, upcomingSessions, setExamSession, examDateLabel, examTimeLabel, setTargetScore } from './store.js';
 import { requestDriveLoginAndDownload, clearVaultIndexedDB, syncStudioProgress, requestSilentToken, fetchVaultFromDrive } from './vault-client.js';
 import { applySrsPolicy } from './engine.js';
 import { kuralToggle } from './kural.js';
@@ -35,7 +35,9 @@ import { rota, adimSorulari, kagitSorulari, konuSetSorulari } from './rota.js';
 
 
 const VIEWS = ['today', 'odevler', 'flow', 'notlar', 'akim', 'practice', 'pratik', 'exam', 'progress'];
+const LEARN_VIEWS = new Set(['notlar', 'flow', 'pratik']);
 let currentView = 'today';
+let lastLearnView = 'notlar';
 let lastAction = null;
 
 /* ---------- tema ve yazı boyutu yönetimi ---------- */
@@ -78,7 +80,10 @@ function show(view, push = true) {
   // Ödevler sekmesi 23 Eylül 2026'da kaldırıldı: ödevler artık Bugün
   // rotasında "Konu ödevi" adımı (rota.js konuOdevleri). Eski bağlantılar Bugün'e düşer.
   if (view === 'odevler') view = 'today';
+  // Öğren sekmesi: Sınav kartları (notlar) · Konular (flow) · Pratik (pratik) tek çatı altında.
+  if (view === 'ogren') view = lastLearnView;
   if (!VIEWS.includes(view)) view = 'today';
+  if (LEARN_VIEWS.has(view)) lastLearnView = view;
 
   // Sınav sürüyorsa kazayla çıkmayı engelle
   if (currentView === 'exam' && view !== 'exam' && exam.active()) {
@@ -95,7 +100,23 @@ function show(view, push = true) {
       (view === 'practice' && practice.hasSession()) || (view === 'akim' && akim.hasSession()));
   }
   VIEWS.forEach(v => $('#view-' + v)?.classList.toggle('on', v === view));
-  $$('.nav button').forEach(b => b.setAttribute('aria-current', String(b.dataset.view === view)));
+  const navKey = LEARN_VIEWS.has(view) ? 'ogren' : view;
+  $$('.nav button').forEach(b => b.setAttribute('aria-current', String(b.dataset.view === navKey)));
+
+  // Öğren üst alt-sekme çubuğu (yalnız Sınav kartları / Konular / Pratik içinde görünür)
+  const ogrenBar = $('#ogren-bar');
+  if (ogrenBar) {
+    ogrenBar.hidden = !LEARN_VIEWS.has(view);
+    ogrenBar.querySelectorAll('button[data-view]').forEach(b => {
+      const on = b.dataset.view === view;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  // "Soru" sekmesi yalnız açık set varken (ya da o ekrandayken) görünür.
+  const soruBtn = $('.nav button[data-view="practice"]');
+  if (soruBtn) soruBtn.hidden = !(view === 'practice' || practice.hasSession());
 
   try {
     if (view === 'today') today.render();
@@ -553,6 +574,15 @@ document.addEventListener('click', async e => {
       if (el.dataset.id) { setExamSession(el.dataset.id); location.reload(); }
       break;
 
+    case 'set-target-score':
+      if (el.dataset.score) {
+        setTargetScore(Number(el.dataset.score));
+        today.render();
+        if (currentView === 'progress') progress.render();
+        if (currentView === 'exam') exam.render();
+      }
+      break;
+
     default: break;
   }
 });
@@ -583,7 +613,7 @@ function renderCountdown() {
         `<option value="${x.id}"${x.id === EXAM_SESSION.id ? ' selected' : ''}>${x.ad} · ${examDateLabel(new Date(x.at))}</option>`).join('')}</select>`
     : '';
   cd.innerHTML = label + caret + pick;
-  cd.title = `${EXAM_SESSION.ad} · ${examDateLabel()} · 10.15`;
+  cd.title = `${EXAM_SESSION.ad} · ${examDateLabel()} · ${examTimeLabel()}`;
 }
 
 /* ---------- klavye ---------- */

@@ -14,15 +14,19 @@ const KEY = 'yds_studio_v1';
 const SCHEMA = 1;
 
 /**
- * ÖSYM YDS takvimi (İngilizce, 10.15, 180 dk). Kaynak: ÖSYM 2026 ve 2027
- * sınav takvimleri. Yeni yıl açıklanınca buraya bir satır eklenir.
- * Uygulama hedef sınavı kendisi seçer: kullanıcı başka bir oturum seçmediyse
- * henüz bitmemiş ilk oturum. Sınav biter bitmez sıradakine geçer.
+ * ÖSYM YDS ve e-YDS (İngilizce) takvimi (180 dk). Kaynak: ÖSYM 2026 ve 2027
+ * sınav takvimleri (kâğıt YDS 10.15, e-YDS 13.45). Yeni yıl açıklanınca
+ * buraya eklenir. Uygulama hedef sınavı kendisi seçer: kullanıcı başka bir
+ * oturum seçmediyse henüz bitmemiş ilk oturum; sınav biter bitmez sıradakine geçer.
  */
 export const EXAM_SESSIONS = [
-  { id: '2026-2', ad: 'YDS 2026/2', at: '2026-11-22T10:15:00' },
-  { id: '2027-1', ad: 'YDS 2027/1', at: '2027-03-28T10:15:00' },
-  { id: '2027-2', ad: 'YDS 2027/2', at: '2027-11-21T10:15:00' },
+  { id: '2026-2',   ad: 'YDS 2026/2',   at: '2026-11-22T10:15:00', tur: 'yds' },
+  { id: 'eyds-27-1',ad: 'e-YDS 2027/1', at: '2027-01-16T13:45:00', tur: 'eyds' },
+  { id: 'eyds-27-2',ad: 'e-YDS 2027/2', at: '2027-02-06T13:45:00', tur: 'eyds' },
+  { id: '2027-1',   ad: 'YDS 2027/1',   at: '2027-03-28T10:15:00', tur: 'yds' },
+  { id: 'eyds-27-4',ad: 'e-YDS 2027/4', at: '2027-04-24T13:45:00', tur: 'eyds' },
+  { id: 'eyds-27-6',ad: 'e-YDS 2027/6', at: '2027-06-26T13:45:00', tur: 'eyds' },
+  { id: '2027-2',   ad: 'YDS 2027/2',   at: '2027-11-21T10:15:00', tur: 'yds' },
 ];
 const EXAM_PICK_KEY = 'yds_exam_session';
 const EXAM_LEN_MS = 180 * 60 * 1000;
@@ -60,11 +64,58 @@ export function examDateLabel(d = EXAM_DATE) {
   return `${d.getDate()} ${TR_MONTHS[d.getMonth()]} ${d.getFullYear()} ${TR_DAYS[d.getDay()]}`;
 }
 
+/** Oturum başlangıç saati ("10.15" veya e-YDS için "13.45"). */
+export function examTimeLabel(s = EXAM_SESSION) {
+  const dt = s && s.at ? new Date(s.at) : EXAM_DATE;
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${hh}.${mm}`;
+}
+
+/** Binaya son giriş saati (sınavdan 15 dk önce: "10.00" veya "13.30"). */
+export function examGateLabel(s = EXAM_SESSION) {
+  const dt = new Date((s && s.at ? Date.parse(s.at) : EXAM_DATE.getTime()) - 15 * 60 * 1000);
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  return `${hh}.${mm}`;
+}
+
 /** YDS: 80 soru, yanlış cezası yok → net = doğru sayısı. Puan = net × 1,25. Baraj 70 puan = 56 doğru. */
 export const EXAM_TOTAL = 80;
 export const PASS_CORRECT = 56;
 /** Soru başına hedef süre (saniye). Otomatikleşme eşiği. */
 export const TARGET_SEC = 105;
+
+/** Resmî YDS puanı: doğru × 1,25 (80 soru = 100 puan). */
+export function ydsScore(correct) {
+  const n = Math.max(0, Math.min(EXAM_TOTAL, Number(correct) || 0));
+  return Math.round(n * 125) / 100;
+}
+
+/** ÖSYM YDS yabancı dil seviyesi: A (90-100), B (80-89), C (70-79), D (60-69), E (50-59). */
+export function ydsLevel(score) {
+  const p = Number(score) || 0;
+  if (p >= 90) return 'A';
+  if (p >= 80) return 'B';
+  if (p >= 70) return 'C';
+  if (p >= 60) return 'D';
+  if (p >= 50) return 'E';
+  return '–';
+}
+
+/** Seçili hedef puan (70 C / 80 B / 90 A; varsayılan 90 A). */
+export function targetScore() {
+  const v = Number(S?.settings?.targetScore);
+  return (v === 70 || v === 80 || v === 90) ? v : 90;
+}
+
+export function setTargetScore(score) {
+  const v = Number(score);
+  if (v !== 70 && v !== 80 && v !== 90) return targetScore();
+  S.settings = { ...(S.settings || {}), targetScore: v };
+  save();
+  return v;
+}
 
 function blank() {
   return {
@@ -78,7 +129,7 @@ function blank() {
     exams: [],
     /** Pratik seansı özetleri (ders/konu bazlı küçük & karma testler) —
         `exams`in küçük hâli. Ham `answers` kaydına EKtir, onu değiştirmez.
-        HMGS_Takip_App'e otomatik aktarım için kullanılır (bkz. store.js saveSession). */
+        YDS_Takip_App'e otomatik aktarım için kullanılır (bkz. store.js saveSession). */
     sessions: [],
     /** Okunan konular: topicId → { firstAt, lastAt, count } */
     topics: {},
@@ -93,7 +144,7 @@ function blank() {
           totalTasks:sayı, source:'/api/claude-tasks', at:ISO }
         Yoksa null: hedef o zaman Stüdyo'nun kendi tabanından türetilir. */
     plan: null,
-    settings: { dailyTarget: 40, theme: 'system', fontSize: 'normal' }
+    settings: { dailyTarget: 40, theme: 'system', fontSize: 'normal', targetScore: 90 }
   };
 }
 

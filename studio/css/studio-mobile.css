@@ -408,3 +408,15 @@ button, .opt, .opt-x, .premise-item, .flow-toc a, .item-card, .opt-btn {
   .rota-act { grid-column: 3; grid-row: 1 / span 2; }
   .rota-head { flex-direction: column; gap: 0.3rem; }
 }
+
+
+@media (max-width: 760px) {
+  .nav button[hidden] { display: none !important; }
+  .ogren-bar { margin-bottom: 1.05rem; }
+  .ogren-bar-inner { width: 100%; display: flex; }
+  .ogren-tab {
+    min-height: 42px;
+    padding: 0.55rem 0.45rem;
+    font-size: 0.82rem;
+  }
+}
